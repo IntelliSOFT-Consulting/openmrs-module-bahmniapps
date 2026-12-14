@@ -88,6 +88,8 @@
     "ADD_FORM_KEY": "Add Form",
     "CLINICAL_SAVE_TRANSLATION_KEY": "<u>S</u>ave",
     "CLINICAL_SAVE_SUCCESS_MESSAGE_KEY": "Saved",
+    "CLINICAL_SAVE_REFRESH_FAILURE_MESSAGE_KEY": "The encounter was saved, but the consultation could not refresh. Reopen the visit before making more changes.",
+    "CLINICAL_SAVE_CONNECTION_FAILURE_MESSAGE_KEY": "The server did not confirm the save. Check the visit for your changes before saving again.",
     "CLINICAL_SAVE_FAILURE_MESSAGE_KEY": "An error has occurred on the server. Information not saved.",
     "CLINICAL_FORM_ERRORS_MESSAGE_KEY": "Please enter a value in the mandatory fields or correct the value in the highlighted fields to proceed",
     "CLINICAL_FORM_EDIT_ERROR_MESSAGE_KEY": "Form not found",

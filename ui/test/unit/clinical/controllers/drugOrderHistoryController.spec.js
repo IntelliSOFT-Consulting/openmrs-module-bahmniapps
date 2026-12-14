@@ -153,6 +153,46 @@ describe("DrugOrderHistoryController", function () {
         expect(rootScope.$broadcast).toHaveBeenCalledWith('event:undoDiscontinueDrugOrder', drugOrder);
     });
 
+    describe("printSelectedDrugs", function () {
+        var printConfig = {header: "Prescription"};
+
+        beforeEach(function () {
+            appService.getAppDescriptor.and.returnValue({
+                getConfigValue: function (config) {
+                    return config === "printPrescriptionFeature" ? printConfig : null;
+                }
+            });
+            _treatmentService.printSelectedPrescriptions = jasmine.createSpy('printSelectedPrescriptions');
+            allergyService.fetchAndProcessAllergies = jasmine.createSpy('fetchAndProcessAllergies').and.returnValue(Promise.resolve("None"));
+            scope.patient = {uuid: "patientUuid"};
+            visitHistory = {};
+            translate.instant.and.returnValue("Recent");
+            initController();
+        });
+
+        it("should print only the saved orders that were selected, even with no active visit", function (done) {
+            var group = scope.consultation.drugOrderGroups[1];
+            var savedOrder = group.drugOrders[0];
+            scope.selectedDrugs["1/" + savedOrder.uuid] = true;
+
+            scope.printSelectedDrugs();
+
+            setTimeout(function () {
+                expect(_treatmentService.printSelectedPrescriptions).toHaveBeenCalled();
+                var args = _treatmentService.printSelectedPrescriptions.calls.mostRecent().args;
+                expect(args[0]).toBe(printConfig);
+                expect(args[1].length).toBe(1);
+                expect(args[1][0].uuid).toBe(savedOrder.uuid);
+                expect(args[2]).toBe(scope.patient);
+                expect(args[3].visitType).toBe("");
+                expect(args[7]).toBe("None");
+                expect(args[8]).toBeUndefined();
+                expect(scope.selectedDrugs).toEqual({});
+                done();
+            }, 0);
+        });
+    });
+
     describe('shouldBeDisabled', function () {
         it('should return true if drugOrder is being edited', function () {
             var drugOrder = Bahmni.Clinical.DrugOrderViewModel.createFromContract(prescribedDrugOrders[0]);

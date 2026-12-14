@@ -1181,10 +1181,39 @@ angular.module("bahmni.common.conceptSet").directive("formControls", [
             });
         }
 
+        function makeDurationOptionalForNil (formDetails) {
+            if (formDetails.uuid !== "99da6f67-d667-4ef2-b598-a91090a867c4") {
+                return;
+            }
+            var section = _.find(formDetails.controls, { id: "17" });
+            var fields = section && section.controls;
+            var complaint = _.find(fields, { id: "159" });
+            if (!complaint || !_.find(fields, { id: "412" }) || !_.find(fields, { id: "410" })) {
+                return;
+            }
+
+            // The form engine skips mandatory errors for hidden fields and retains their observations.
+            function updateDurationVisibility (form) {
+                var nil = form.getById(159).getValue() === "Nil";
+                form.getById(412).setHidden(nil);
+                form.getById(410).setHidden(nil);
+            }
+            function appendDurationRule (events, eventName) {
+                var existing = events[eventName];
+                var runExisting = existing ? "(" + existing + ")(form, interceptor);\n" : "";
+                events[eventName] = "function (form, interceptor) {\n" +
+                    runExisting + "(" + updateDurationVisibility.toString() + ")(form);\n}";
+            }
+            formDetails.events = formDetails.events || {};
+            complaint.events = complaint.events || {};
+            appendDurationRule(formDetails.events, "onFormInit");
+            appendDurationRule(complaint.events, "onValueChange");
+        }
+
         var unMountReactContainer = function (formUuid) {
-            var reactContainerElement = angular.element(document.getElementById(formUuid));
-            reactContainerElement.on("$destroy", function () {
-                unMountForm(document.getElementById(formUuid));
+            var container = document.getElementById(formUuid);
+            angular.element(container).one("$destroy", function () {
+                unMountForm(container);
             });
         };
 
@@ -1201,98 +1230,57 @@ angular.module("bahmni.common.conceptSet").directive("formControls", [
             var formVersion = $scope.form.formVersion;
             var formName = $scope.form.formName;
             var formObservations = $scope.form.observations;
-            var collapse = $scope.form.collapseInnerSections && $scope.form.collapseInnerSections.value;
             var validateForm = $scope.validateForm || false;
             var locale = $translate.use();
+            var formDetails;
 
-            if (!loadedFormDetails[formUuid]) {
-                spinner.forPromise(
-          formService.getFormDetail(formUuid, { v: "custom:(resources:(value))" }).then(function (response) {
-              var formDetailsAsString = _.get(response, "data.resources[0].value");
-              if (formDetailsAsString) {
-                  var formDetails = JSON.parse(formDetailsAsString);
-                  formDetails.version = formVersion;
-                  loadedFormDetails[formUuid] = formDetails;
-                  var formParams = { formName: formName, formVersion: formVersion, locale: locale, formUuid: formUuid };
-                  $scope.form.events = formDetails.events;
-                  spinner.forPromise(
-                formService.getFormTranslations(formDetails.translationsUrl, formParams).then(
-                  function (response) {
-                      var formTranslations = !_.isEmpty(response.data) ? response.data[0] : {};
-                      loadedFormTranslations[formUuid] = formTranslations;
-                      $scope.form.component = renderWithControls(
-                      formDetails,
-                      formObservations,
-                      formUuid,
-                      collapse,
-                      $scope.patient,
-                      validateForm,
-                      locale,
-                      formTranslations
-                    );
-                  },
-                  function () {
-                      var formTranslations = {};
-                      loadedFormTranslations[formUuid] = formTranslations;
-                      $scope.form.component = renderWithControls(
-                      formDetails,
-                      formObservations,
-                      formUuid,
-                      collapse,
-                      $scope.patient,
-                      validateForm,
-                      locale,
-                      formTranslations
-                    );
-                  }
-                )
-              );
-              }
-              unMountReactContainer($scope.form.formUuid);
-          })
-        );
-            } else {
-                $timeout(
-          function () {
-              $scope.form.events = loadedFormDetails[formUuid].events;
-              $scope.form.component = renderWithControls(
-              loadedFormDetails[formUuid],
-              formObservations,
-              formUuid,
-              collapse,
-              $scope.patient,
-              validateForm,
-              locale,
-              loadedFormTranslations[formUuid]
-            );
-              unMountReactContainer($scope.form.formUuid);
-              runPostRenderCustomisations(formName, formUuid);
-          },
-          0,
-          false
-        );
+            function renderForm () {
+                var collapse = $scope.form.collapseInnerSections && $scope.form.collapseInnerSections.value;
+                $scope.form.component = renderWithControls(
+                    formDetails, formObservations, formUuid, collapse, $scope.patient,
+                    validateForm, locale, loadedFormTranslations[formUuid]
+                );
+                runPostRenderCustomisations(formName, formUuid);
             }
 
-            $scope.$watch("form.collapseInnerSections", function () {
-                var collapse = $scope.form.collapseInnerSections && $scope.form.collapseInnerSections.value;
-                if (loadedFormDetails[formUuid]) {
-                    $scope.form.component = renderWithControls(
-            loadedFormDetails[formUuid],
-            formObservations,
-            formUuid,
-            collapse,
-            $scope.patient,
-            validateForm,
-            locale,
-            loadedFormTranslations[formUuid]
-          );
-                    runPostRenderCustomisations(formName, formUuid);
-                }
-            });
+            function mountForm (details) {
+                formDetails = details;
+                $scope.form.events = details.events;
+                renderForm();
+                unMountReactContainer(formUuid);
+            }
 
-            $scope.$watch("form.component", function (newValue) {
-                if (newValue) {
-                    runPostRenderCustomisations($scope.form.formName, $scope.form.formUuid);
+            if (loadedFormDetails[formUuid]) {
+                $timeout(function () {
+                    mountForm(loadedFormDetails[formUuid]);
+                }, 0, false);
+            } else {
+                spinner.forPromise(
+                    formService.getFormDetail(formUuid, { v: "custom:(resources:(value))" }).then(function (response) {
+                        var resource = _.get(response, "data.resources[0].value");
+                        if (!resource) {
+                            return;
+                        }
+                        var details = JSON.parse(resource);
+                        details.version = formVersion;
+                        makeDurationOptionalForNil(details);
+                        var formParams = { formName: formName, formVersion: formVersion, locale: locale, formUuid: formUuid };
+                        return formService.getFormTranslations(details.translationsUrl, formParams).then(function (response) {
+                            return !_.isEmpty(response.data) ? response.data[0] : {};
+                        }, function () {
+                            return {};
+                        }).then(function (translations) {
+                            loadedFormDetails[formUuid] = details;
+                            loadedFormTranslations[formUuid] = translations;
+                            mountForm(details);
+                        });
+                    })
+                );
+            }
+
+            $scope.$watch("form.collapseInnerSections.value", function (current, previous) {
+                if (formDetails && current !== previous) {
+                    renderForm();
                 }
             });
 

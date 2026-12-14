@@ -21,8 +21,16 @@ angular.module('authentication')
         }];
         $httpProvider.interceptors.push(interceptor);
     }]).run(['$rootScope', '$window', '$timeout', function ($rootScope, $window, $timeout) {
+        var redirectPending = false;
         $rootScope.$on('event:auth-loginRequired', function () {
+            if (redirectPending) {
+                return;
+            }
+            redirectPending = true;
             $timeout(function () {
+                if ($rootScope.currentUser) {
+                    $window.alert("Your session has expired. Sign in again and check your visit for any changes you were saving.");
+                }
                 $window.location = "../home/index.html#/login";
             });
         });

@@ -303,6 +303,20 @@ module.exports = function (grunt) {
                 ]
             },
             nodeModules: {
+                options: {
+                    process: function (contents, srcpath) {
+                        if (!/bdsec-form-controls[/\\]dist[/\\]bundle\.js$/.test(srcpath)) {
+                            return contents;
+                        }
+                        // React Select v1 clears a selected value on Escape when its menu is closed.
+                        var defaultSetting = /escapeClearsValue: true/g;
+                        if ((contents.match(defaultSetting) || []).length !== 1) {
+                            grunt.fail.fatal("Review the form dropdown Escape behavior for this dependency version.");
+                        }
+                        return contents.replace(defaultSetting, "escapeClearsValue: false");
+                    },
+                    noProcess: ["**", "!**/bdsec-form-controls/dist/bundle.js"]
+                },
                 files: [
                     {
                         expand: true,

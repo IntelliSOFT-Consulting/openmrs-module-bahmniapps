@@ -28,14 +28,13 @@ angular.module('httpErrorInterceptor', [])
             }
 
             function shouldRedirectToLogin (response) {
-                var errorMessage = response.data.error ? response.data.error.message : response.data;
-                if (errorMessage.search("Session timed out") > 0) {
-                    return true;
-                }
+                var data = response.data;
+                var message = data && data.error ? data.error.message : data;
+                return angular.isString(message) && message.indexOf("Session timed out") >= 0;
             }
 
             function error (response) {
-                var data = response.data;
+                var data = response.data || {};
                 var unexpectedError = "There was an unexpected issue on the server. Please try again";
                 if (response.status === 500) {
                     var errorMessage = data.error && data.error.message ? getServerError(data.error.message) : unexpectedError;

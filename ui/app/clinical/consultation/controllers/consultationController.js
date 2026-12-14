@@ -474,7 +474,7 @@ angular.module('bahmni.clinical').controller('ConsultationController',
             var isObservationFormValid = function () {
                 var valid = true;
                 _.each($scope.consultation.observationForms, function (observationForm) {
-                    if (valid && observationForm.component) {
+                    if (valid && observationForm.isAdded && observationForm.component) {
                         var value = observationForm.component.getValue();
                         if (value.errors) {
                             messagingService.showMessage('error', "{{'CLINICAL_FORM_ERRORS_MESSAGE_KEY' | translate }}");
@@ -536,6 +536,7 @@ angular.module('bahmni.clinical').controller('ConsultationController',
                         $rootScope.cdssAlerts = cdssAlerts;
                     }
                     preSaveEvents();
+                    var encounterSaved = false;
                     return spinner.forPromise($q.all([preSavePromise(),
                         encounterService.getEncounterType($state.params.programUuid, sessionService.getLoginLocationUuid())]).then(function (results) {
                             var encounterData = results[0];
@@ -544,6 +545,7 @@ angular.module('bahmni.clinical').controller('ConsultationController',
                             params.cachebuster = Math.random();
                             return encounterService.create(encounterData)
                             .then(function (saveResponse) {
+                                encounterSaved = true;
                                 $state.dirtyConsultationForm = false;
                                 $state.orderRemoved = false;
                                 $state.orderCreated = false;
@@ -579,10 +581,17 @@ angular.module('bahmni.clinical').controller('ConsultationController',
                                             $rootScope.$broadcast('event:save-successful');
                                         });
                                     }));
-                            }).catch(function (error) {
-                                var message = Bahmni.Clinical.Error.translate(error) || "{{'CLINICAL_SAVE_FAILURE_MESSAGE_KEY' | translate}}";
-                                messagingService.showMessage('error', message);
                             });
+                        }).catch(function (error) {
+                            var message;
+                            if (encounterSaved) {
+                                message = $translate.instant("CLINICAL_SAVE_REFRESH_FAILURE_MESSAGE_KEY");
+                            } else if (error && (error.status === 0 || error.status === -1 || error.status === 504)) {
+                                message = $translate.instant("CLINICAL_SAVE_CONNECTION_FAILURE_MESSAGE_KEY");
+                            } else {
+                                message = Bahmni.Clinical.Error.translate(error) || $translate.instant("CLINICAL_SAVE_FAILURE_MESSAGE_KEY");
+                            }
+                            messagingService.showMessage('error', message);
                         }));
                 } catch (error) {
                     var displayErrors = function (error) {

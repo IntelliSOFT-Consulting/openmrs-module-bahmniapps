@@ -108,27 +108,26 @@ angular.module("bahmni.common.domain").service("encounterService", [
         };
 
         var getDiagnosis = function (response, counsellingForm) {
-            var ICD11Obs = [];
+            var diagnosisObservations = (response.observations || []).filter(function (item) {
+                return item.concept && _.isString(item.concept.name) &&
+                    item.concept.name.indexOf("ICD 11 Diagnosis") !== -1 &&
+                    _.isString(item.formFieldPath) && item.formFieldPath.indexOf("Counselling Form") === -1;
+            });
+            var mappedFields = diagnosisObservations.map(function (item) {
+                return counsellingForm.find(function (form) {
+                    return form.name === item.concept.name;
+                });
+            });
+            if (mappedFields.some(function (field) { return !field || !field.formFieldPath; })) {
+                return response;
+            }
+
+            var ICD11Obs = diagnosisObservations.map(function (item, index) {
+                return Object.assign({}, item, { formFieldPath: mappedFields[index].formFieldPath });
+            });
             var counsellingIDs = counsellingForm.map(function (form) {
                 return form.formFieldPath;
             });
-
-            if (response.observations) {
-                ICD11Obs = response.observations.filter(function (item) {
-                    return (
-                  item.concept &&
-                  item.concept.name.indexOf("ICD 11 Diagnosis") !== -1 &&
-                  item.formFieldPath.indexOf("Counselling Form") === -1
-                    );
-                }).map(function (item) {
-                    var getPaths = counsellingForm.find(function (form) {
-                        return form.name === item.concept.name;
-                    });
-                    return Object.assign({}, item, {
-                        formFieldPath: getPaths.formFieldPath
-                    });
-                });
-            }
 
             var removedCounselling = [];
 
@@ -312,7 +311,8 @@ angular.module("bahmni.common.domain").service("encounterService", [
             return getCounsellingForm().then(function (res) {
                 var counsellingObs = getDiagnosis(encounter, res);
                 return $http.post(Bahmni.Common.Constants.bahmniEncounterUrl, counsellingObs, {
-                    withCredentials: true
+                    withCredentials: true,
+                    timeout: 60000
                 });
             })
         .then(
